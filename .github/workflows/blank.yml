@@ -1,0 +1,148 @@
+Bhai kya kar rhe hoo loo tum pehle code lo 
+
+import logging
+import requests
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
+
+# --- CONFIG ---
+TELEGRAM_TOKEN = "8334411486:AAHrtwruajedfDrRIS0k6QDEXIXpSG54RWo"
+HF_API_KEY = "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"
+
+# Overnet Manager Telegram Username
+ADMIN_USERNAME = "Overnet_trading_pvt"  
+
+# --- Logging ---
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO
+)
+
+# --- Database Simulation ---
+pending_requests = {}
+
+# --- Company Info ---
+ABOUT_TEXT = """💼 Overnet is a trusted company 💯 delivering reliable & result-oriented services for 5+ years.
+👉 Services: Advertisement 📢 | Lead Generation 🎯 | Forex Trading 💹
+✅ GST registered | ISO certified | Udyam verified
+Manager: Raj Gupta
+📲 Instagram: @achieve_with_leads
+"""
+
+# --- Start Command ---
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "👋 Welcome to Overnet Traders Bot!\n\n"
+        "Commands:\n/about - Company Info\n/forex - Forex Offers\n/leads - Ads Leads\n/pay <amount> - Start Payment"
+    )
+
+# --- About ---
+async def about(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(ABOUT_TEXT)
+
+# --- Forex Offers ---
+async def forex(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("💹 Forex Trading Offers:\n\n1k → upto 7% profit share\n5k → Return upto 20k\n10k → Return upto 40k\n25k → Return upto 1L\n\n📞 Manager: Raj Gupta")
+
+# --- Ads Leads ---
+async def leads(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("🎯 Ads Leads Investment Plans:\n\n1k → 7,500 reach\n5k → 37,500 reach\n10k → 75,000 reach\n25k → 1,87,500 reach\n\n📞 Manager: Raj Gupta")
+
+# --- Payment Request ---
+async def pay(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if len(context.args) == 0:
+        await update.message.reply_text("⚠️ Usage: /pay <amount>")
+        return
+
+    amount = context.args[0]
+    user = update.effective_user.username
+    chat_id = update.message.chat_id
+
+    req_id = f"{chat_id}_{amount}"
+    pending_requests[req_id] = {"user": user, "amount": amount, "status": "pending"}
+
+    # Notify user
+    await update.message.reply_text(f"💰 Raj Gupta Manager ne {amount} INR ka payment request create kiya.\n🔒 Approval ke liye admin @Overnet_trading_pvt ko bheja gaya hai.")
+
+    # Send request to admin
+    admin_msg = f"⚠️ Payment Approval Needed!\n\nUser: @{user}\nAmount: ₹{amount}\n\nApprove? Type:\n/approve {req_id}\n/reject {req_id}"
+    await context.bot.send_message(chat_id=update.effective_chat.id, text=f"Request forwarded to admin @{ADMIN_USERNAME}")  
+    await context.bot.send_message(chat_id=update.effective_chat.id, text=admin_msg)
+
+# --- Approve Payment (Admin Only) ---
+async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.username != ADMIN_USERNAME:
+        await update.message.reply_text("🚫 You are not authorized to approve payments.")
+        return
+
+    if len(context.args) == 0:
+        await update.message.reply_text("⚠️ Usage: /approve <request_id>")
+        return
+
+    req_id = context.args[0]
+    if req_id in pending_requests:
+        pending_requests[req_id]["status"] = "approved"
+        user = pending_requests[req_id]["user"]
+        amount = pending_requests[req_id]["amount"]
+
+        await update.message.reply_text(f"✅ Payment request {req_id} approved.")
+        await context.bot.send_message(chat_id=update.effective_chat.id, text=f"User @{user}, your payment of ₹{amount} is APPROVED. ✅\nRaj Gupta will process further.")
+    else:
+        await update.message.reply_text("❌ Invalid request ID.")
+
+# --- Reject Payment (Admin Only) ---
+async def reject(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.username != ADMIN_USERNAME:
+        await update.message.reply_text("🚫 You are not authorized to reject payments.")
+        return
+
+    if len(context.args) == 0:
+        await update.message.reply_text("⚠️ Usage: /reject <request_id>")
+        return
+
+    req_id = context.args[0]
+    if req_id in pending_requests:
+        pending_requests[req_id]["status"] = "rejected"
+        user = pending_requests[req_id]["user"]
+        amount = pending_requests[req_id]["amount"]
+
+        await update.message.reply_text(f"❌ Payment request {req_id} rejected.")
+        await context.bot.send_message(chat_id=update.effective_chat.id, text=f"User @{user}, your payment of ₹{amount} is REJECTED. ❌\nContact Raj Gupta for details.")
+    else:
+        await update.message.reply_text("❌ Invalid request ID.")
+
+# --- AI Chat ---
+async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_msg = update.message.text
+    headers = {"Authorization": f"Bearer {HF_API_KEY}"}
+    payload = {"inputs": user_msg}
+
+    try:
+        res = requests.post("https://api-inference.huggingface.co/models/facebook/blenderbot-400M-distill", headers=headers, json=payload)
+        bot_reply = res.json()[0]["generated_text"]
+    except:
+        bot_reply = "⚠️ Sorry, AI service not available right now."
+
+    await update.message.reply_text(bot_reply)
+
+# --- Main ---
+def main():
+    app = ApplicationBuilder().token(TELEGRAM_TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("about", about))
+    app.add_handler(CommandHandler("forex", forex))
+    app.add_handler(CommandHandler("leads", leads))
+    app.add_handler(CommandHandler("pay", pay))
+    app.add_handler(CommandHandler("approve", approve))
+    app.add_handler(CommandHandler("reject", reject))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
+
+    print("🤖 Bot Running with Payment Approval System...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
+
+
+Abb batao 
